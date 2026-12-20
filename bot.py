@@ -58,7 +58,87 @@ def analyze_photo(file_id):
     direction = "شراء 🟢 صعود" if gp > rp else "بيع 🔴 هبوط"
     minutes = 5 if strength >= 75 else 3 if strength >= 65 else 2 if strength >= 58 else 1
     return (f"📸 تحليل OTC من صورتك\nأخضر: {gp}% | أحمر: {rp}%\n"
-            f"الإشارة: {direction}\n⏱ ادخل {minutes} {'دقيقة' if minutes==1 else 'دقائق'}")
+      
+        f"الإشارة: {direction}\n⏱ ادخل {minutes} {'دقيقة' if minutes==1 else 'دقائق'}")
+def analyze_photo(file_id):
+    path = requests.get(API+"getFile", params={"file_id": file_id}).json()["result"]["file_path"]
+    data = requests.get(API.replace("/bot", "/file/bot") + path).content
+    img = Image.open(io.BytesIO(data)).convert("RGB")
+    
+    w, h = img.size
+    chart = img.crop((0, int(h*0.18), int(w*0.88), int(h*0.78))).resize((400, 400))
+    px = list(chart.getdata())
+    candles = []
+    total_g = total_r = right_g = right_r = 0
+    seg = 40
+    seg_w = 400 // seg
+    for s in range(seg):
+        top, bottom, g, r = 400, -1, 0, 0
+        for x in range(s*seg_w, (s+1)*seg_w):
+            for y in range(400):
+                rr, gg, bb = px[y*400+x]
+                is_g = gg > rr+30 and gg > bb+20
+                is_r = rr > gg+30 and rr > bb+20
+                if is_g or is_r:
+                    if y < top: top = y
+                    if y > bottom: bottom = y
+                    if is_g: g += 1
+                    else: r += 1
+        total_g += g
+        total_r += r
+        if s >= 32:
+            right_g += g
+            right_r += r
+        if bottom == -1:
+            continue
+        is_green = g >= r
+        high = 400 - top
+        low = 400 - bottom
+        close = high if is_green else low
+        candles.append((high, low, close))
+    if len(candles) < 25 or total_g+total_r == 0:
+        return "ما قدرت أقرأ الشموع بوضوح، أرسل صورة أوضح"
+    color_pct = round(total_g/(total_g+total_r)*100)
+    right_pct = round(right_g/(right_g+right_r)*100) if right_g+right_r > 0 else 50
+    closes = [c[2] for c in candles]
+    highs = [c[0] for c in candles]
+    lows = [c[1] for c in candles]
+    def ema(data, p):
+        k = 2/(p+1)
+        e = data[0]
+        out = [e]
+        for v in data[1:]:
+            e = v*k + e*(1-k)
+            out.append(e)
+        return out
+    ema9 = ema(closes, 9)[-1]
+    ema21 = ema(closes, 21)[-1]
+    diffs = [closes[i]-closes[i-1] for i in range(1, len(closes))][-14:]
+    gains = sum(d for d in diffs if d > 0) / len(diffs)
+    losses = sum(-d for d in diffs if d < 0) / len(diffs)
+    rsi = 100 if losses == 0 else 100 - 100/(1 + gains/losses)
+    macd_line = [a-b for a, b in zip(ema(closes, 12), ema(closes, 26))]
+    hist = macd_line[-1] - ema(macd_line, 9)[-1]
+    support = min(lows[-20:])
+    resistance = max(highs[-20:])
+    last = closes[-1]
+    pos = (last - support) / ((resistance - support) or 1)
+    score = 0
+    score += 1 if ema9 > ema21 else -1
+    score += 1 if rsi < 35 else -1 if rsi > 65 else 0
+    score += 1 if hist > 0 else -1
+    score += 1 if pos < 0.25 else -1 if pos > 0.75 else 0
+    score += 1 if closes[-1] > closes[-2] else -1
+    score += 1 if right_pct >= 60 else -1 if right_pct <= 40 else 0
+    trend_text = "صاعد" if ema9 > ema21 else "هابط"
+    zone = "قريب من دعم" if pos < 0.25 else "قريب من مقاومة" if pos > 0.75 else "في النص"
+    if score >= 3:
+        signal = "شراء صعود"
+    elif score <= -3:
+        signal = "بيع هبوط"
+    else:
+        signal = "انتظار، المؤشرات متضاربة"
+    return f"تحليل شامل من الصورة:\nالألوان: أخضر {color_pct}% | أحمر {100-color_pct}% | آخر الشموع أخضر {right_pct}%\nRSI: {round(rsi)} | EMA9 {'فوق' if ema9>ema21 else 'تحت'} EMA21 | MACD {'إيجابي' if hist>0 else 'سلبي'}\nالاتجاه: {trend_text} | الموقع: {zone}\nالإشارة: {signal}\nالمدة: 2 دقائق"
 
 menu = [[{"text":"▶️ ابدأ التحليل","callback_data":"analysis"}],
         [{"text":"❓ طرح سؤال","callback_data":"ask"}],
