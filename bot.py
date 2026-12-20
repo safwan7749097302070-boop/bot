@@ -1,4 +1,15 @@
 import requests, time, io, json, threading
+import os, threading
+from http.server import HTTPServer, BaseHTTPRequestHandler
+class H(BaseHTTPRequestHandler):
+    def do_GET(self):
+        self.send_response(200)
+        self.end_headers()
+        self.wfile.write(b'OK')
+    def log_message(self, *a):
+        pass
+port = int(os.environ.get("PORT", "10000"))
+threading.Thread(target=lambda: HTTPServer(("0.0.0.0", port), H).serve_forever(), daemon=True).start()
 from PIL import Image
 import matplotlib
 matplotlib.use("Agg")
