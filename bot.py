@@ -14,7 +14,7 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
-TOKEN = "9187720710:AAG6fFXPS2JglHyJyob2OSRJfP8LE_qCpwQ"
+TOKEN = os.environ.get("TOKEN")
 API = f"https://api.telegram.org/bot{TOKEN}/"
 CHAT_ID = "1677260243"
 stats = {"win": 0, "lose": 0}
