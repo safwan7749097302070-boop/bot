@@ -141,7 +141,7 @@ def analyze_photo(file_id):
         signal += "\nالدخول: بعد إغلاق الشمعة الحالية مباشرة" if "انتظار" not in signal else ""
     return f"تحليل شامل من الصورة:\nالألوان: أخضر {color_pct}% | أحمر {100-color_pct}% | آخر الشموع أخضر {right_pct}%\nRSI: {round(rsi)} | EMA9 {'فوق' if ema9>ema21 else 'تحت'} EMA21 | MACD {'إيجابي' if hist>0 else 'سلبي'}\nالاتجاه: {trend_text} | الموقع: {zone}\nالإشارة: {signal}\nالمدة: 2 دقائق"
 
-menu = [[{"text":"▶️ ابدأ التحليل","callback_data":"analysis"}],
+menu = [[{"text":"▶️ ابدأ التحليل","callback_data":"analysis"}],[{"text":"تحليل بصورة","callback_data":"photo"}],
         [{"text":"❓ طرح سؤال","callback_data":"ask"}],
         [{"text":"📈 نسبة نجاح البوت","callback_data":"stats"}]]
 market_btns = [[{"text":"Real Market داخل البورصة","callback_data":"real"}],
