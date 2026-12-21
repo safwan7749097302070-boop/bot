@@ -1,3 +1,4 @@
 PyTelegramBotAPI
 requests
 Pillow
+`python-telegram-bot==21.4
