@@ -134,7 +134,7 @@ def analyze_photo(file_id):
     zone = "قريب من دعم" if pos < 0.25 else "قريب من مقاومة" if pos > 0.75 else "في النص"
     if score >= 3:
         signal = "شراء صعود"+ "\nالدخول: بعد إغلاق الشمعة الحالية مباشرة"
-    elif score <= -3:
+    elif score <= -3:[{"text":"تحليل بصورة","callback_data":"photo"}],
         signal = "بيع هبوط"+ "\nالدخول: بعد إغلاق الشمعة الحالية مباشرة"
     else:
         signal = "انتظار، المؤشرات متضاربة"
