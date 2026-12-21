@@ -133,11 +133,12 @@ def analyze_photo(file_id):
     trend_text = "صاعد" if ema9 > ema21 else "هابط"
     zone = "قريب من دعم" if pos < 0.25 else "قريب من مقاومة" if pos > 0.75 else "في النص"
     if score >= 3:
-        signal = "شراء صعود"
+        signal = "شراء صعود"+ "\nالدخول: بعد إغلاق الشمعة الحالية مباشرة"
     elif score <= -3:
-        signal = "بيع هبوط"
+        signal = "بيع هبوط"+ "\nالدخول: بعد إغلاق الشمعة الحالية مباشرة"
     else:
         signal = "انتظار، المؤشرات متضاربة"
+        signal += "\nالدخول: بعد إغلاق الشمعة الحالية مباشرة" if "انتظار" not in signal else ""
     return f"تحليل شامل من الصورة:\nالألوان: أخضر {color_pct}% | أحمر {100-color_pct}% | آخر الشموع أخضر {right_pct}%\nRSI: {round(rsi)} | EMA9 {'فوق' if ema9>ema21 else 'تحت'} EMA21 | MACD {'إيجابي' if hist>0 else 'سلبي'}\nالاتجاه: {trend_text} | الموقع: {zone}\nالإشارة: {signal}\nالمدة: 2 دقائق"
 
 menu = [[{"text":"▶️ ابدأ التحليل","callback_data":"analysis"}],
