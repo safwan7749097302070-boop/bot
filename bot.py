@@ -43,22 +43,85 @@ def analyze_photo(file_id):
     img = Image.open(io.BytesIO(data)).convert("RGB")
     w, h = img.size
     crop = img.crop((int(w*0.45), int(h*0.20), int(w*0.92), int(h*0.78)))
-    green = red = 0
-    for r, g, b in crop.getdata():
-        if g > 120 and g > r + 40 and g > b + 30: green += 1
-        elif r > 120 and r > g + 40 and r > b + 30: red += 1
-    total = green + red
-    if total < 200:
+    cw, ch = crop.size
+    pix = crop.load()
+    def is_g(r,g,b): return g>120 and g>r+40 and g>b+30
+    def is_r(r,g,b): return r>120 and r>g+40 and r>b+30
+    green=red=0
+    ys=[]
+    slices_n=20
+    slices=[]
+    sw=max(1,cw//slices_n)
+    for s in range(slices_n):
+        sg=sr=0; sy=[]
+        for x in range(s*sw, min(cw,(s+1)*sw)):
+            for y in range(ch):
+                r,g,b=pix[x,y]
+                if is_g(r,g,b): sg+=1; sy.append(y)
+                elif is_r(r,g,b): sr+=1; sy.append(y)
+        slices.append((sg,sr,sy))
+    for sg,sr,sy in slices:
+        green+=sg; red+=sr; ys+=sy
+    total=green+red
+    if total<200:
         return "⚠️ ما قدرت أقرأ الشموع. صور الشارت واضح وارسلها مرة ثانية."
-    gp = round(green / total * 100); rp = 100 - gp
-    strength = max(gp, rp)
-    if strength < 55:
-        return f"📸 تحليل OTC من صورتك\nأخضر: {gp}% | أحمر: {rp}%\nالسوق متردد ⚪ لا تدخل، انتظر وارسل صورة ثانية."
-    direction = "شراء 🟢 صعود" if gp > rp else "بيع 🔴 هبوط"
-    minutes = 5 if strength >= 75 else 3 if strength >= 65 else 2 if strength >= 58 else 1
+    gp=round(green/total*100); rp=100-gp
+    # الترند: أول الثلث مقابل آخر الثلث
+    def ratio(part):
+        g=sum(x[0] for x in part); r=sum(x[1] for x in part)
+        return g/(g+r)*100 if g+r else 50
+    first=ratio(slices[:7]); last=ratio(slices[-7:])
+    trend_txt="صاعد 🟢" if last-first>8 else "هابط 🔴" if first-last>8 else "عرضي ⚪"
+    # آخر الشموع
+    last5=[]
+    for sg,sr,sy in slices[-5:]:
+        last5.append("🟢" if sg>sr else "🔴" if sr>sg else "⚪")
+    last_sg,last_sr,last_sy=slices[-1]
+    prev_sg,prev_sr,prev_sy=slices[-2]
+    last_green=last_sg>last_sr
+    # streak
+    streak=0
+    for sg,sr,sy in reversed(slices):
+        if (sg>sr)==last_green: streak+=1
+        else: break
+    # الدعم والمقاومة من الصورة: فوق = مقاومة، تحت = دعم
+    if ys and last_sy:
+        top=min(ys); bottom=max(ys)
+        last_y=sum(last_sy)/len(last_sy)
+        pos=(bottom-last_y)/(bottom-top) if bottom>top else 0.5
+        if pos>0.8: sr_txt="عند المقاومة 🔴 قريب من القمة، الشراء خطر"
+        elif pos<0.2: sr_txt="عند الدعم 🟢 قريب من القاع، البيع خطر"
+        elif pos>0.6: sr_txt="قريب من المقاومة"
+        elif pos<0.4: sr_txt="قريب من الدعم"
+        else: sr_txt="في النص ⚪ انتظر يوصل دعم أو مقاومة"
+    else:
+        pos=0.5; sr_txt="ما قدرت أحدد الدعم والمقاومة من الصورة"
+    # نمط الشمعة
+    avg=sum(s[0]+s[1] for s in slices)/len(slices)
+    last_total=last_sg+last_sr; prev_total=prev_sg+prev_sr
+    pattern="عادية"
+    if last_total<avg*0.5: pattern="دوجي ⚪ الشمعة صغيرة، السوق متردد"
+    elif (last_sg>last_sr)!=(prev_sg>prev_sr) and last_total>prev_total*1.3:
+        pattern="ابتلاع 🟢 انعكاس قوي" if last_green else "ابتلاع 🔴 انعكاس قوي"
+    elif streak>=3: pattern=f"زخم {'شراء' if last_green else 'بيع'} {streak} شموع ورا بعض"
+    # النقاط
+    score=(gp-rp)/15 + (last-first)/20 + (2 if last_green else -2) + (1 if streak>=3 and last_green else -1 if streak>=3 else 0)
+    if pos>0.8: score-=1
+    if pos<0.2: score+=1
+    if "ابتلاع" in pattern: score+= 2 if last_green else -2
+    if score>=3: direction="شراء 🟢 صعود"; minutes=5 if score>=5 else 3
+    elif score<=-3: direction="بيع 🔴 هبوط"; minutes=5 if score<=-5 else 3
+    elif score>=1.5: direction="شراء خفيف 🟢"; minutes=1
+    elif score<=-1.5: direction="بيع خفيف 🔴"; minutes=1
+    else:
+        return (f"📸 تحليل OTC من صورتك\nأخضر: {gp}% | أحمر: {rp}%\n"
+                f"الترند: {trend_txt}\nآخر الشموع: {' '.join(last5)}\n"
+                f"الدعم/المقاومة: {sr_txt}\nالشمعة الأخيرة: {pattern}\n"
+                f"السوق متردد ⚪ لا تدخل، انتظر وارسل صورة ثانية.")
     return (f"📸 تحليل OTC من صورتك\nأخضر: {gp}% | أحمر: {rp}%\n"
+            f"الترند: {trend_txt}\nآخر الشموع: {' '.join(last5)}\n"
+            f"الدعم/المقاومة: {sr_txt}\nالشمعة الأخيرة: {pattern}\n"
             f"الإشارة: {direction}\n⏱ ادخل {minutes} {'دقيقة' if minutes==1 else 'دقائق'}")
-
 menu = [[{"text":"▶️ ابدأ التحليل","callback_data":"analysis"}],
         [{"text":"❓ طرح سؤال","callback_data":"ask"}],
         [{"text":"📈 نسبة نجاح البوت","callback_data":"stats"}]]
